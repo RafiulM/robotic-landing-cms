@@ -1,179 +1,182 @@
 # Backend Structure Document
 
-This document outlines the backend architecture, hosting, and infrastructure for the **codeguide-starter** project. It uses plain language so anyone can understand how the backend is set up and how it supports the application.
+## Backend Architecture
+This section outlines how the backend is organized, the frameworks and patterns in use, and how the design ensures the system remains scalable, maintainable, and performant.
 
-## 1. Backend Architecture
+- **Framework**: Next.js (App Router) powers both server-rendered pages and backend logic through API Routes and Server Actions.
+- **Language**: TypeScript ensures type safety across server and client code.
+- **ORM**: Drizzle ORM provides a type-safe abstraction over PostgreSQL, with built-in migration support via `drizzle-kit`.
+- **Authentication**: Better Auth handles sign-in, sign-up, session management, and integrates with environment-based role control.
+- **Design Patterns**:
+  - **File-based Routing**: Each API route or page corresponds to a file under `/app` or `/app/api`.
+  - **Server Actions**: Co-located mutation logic within server components, streamlining data operations.
+  - **Component-Driven Development**: Reusable UI and logic components (e.g., markdown editor, card components).
 
-- **Framework and Design Pattern**
-  - We use **Next.js API Routes** to handle all server-side logic. These routes live alongside the frontend code in the same repository, making development and deployment simpler.
-  - The backend follows a **layered pattern**:
-    1. **API Layer**: Receives requests (login, registration, data fetch).  
-    2. **Service Layer**: Contains the core business logic (user validation, password hashing).  
-    3. **Data Access Layer**: Talks to the database via a simple ORM (e.g., Prisma or TypeORM).
+How it supports key goals:
+- **Scalability**: Serverless functions on Vercel automatically scale with traffic. Drizzle migrations let the database schema evolve safely. 
+- **Maintainability**: TypeScript and ORM-driven schemas catch errors early. Modular file structures keep code organized.
+- **Performance**: Next.js built-in caching and ISR (Incremental Static Regeneration) speed up public pages. Vercel Edge Network delivers assets globally.
 
-- **Scalability**
-  - Stateless API routes can scale horizontally—new instances can spin up on demand.  
-  - We can add caching or a message queue (e.g., Redis or RabbitMQ) without changing the core code.
+## Database Management
+Here we describe how data is stored, structured, and managed.
 
-- **Maintainability**
-  - Code for each feature is grouped by route (authentication, dashboard).  
-  - A service layer separates complex logic from request handling.
+• **Database Type**: Relational (SQL)
+• **Database System**: PostgreSQL
+• **ORM**: Drizzle ORM
 
-- **Performance**
-  - Lightweight Node.js handlers keep response times low.  
-  - Future use of database connection pooling and Redis for caching repeated queries.
+Data Workflow:
+1. **Local Development**: A Docker Compose setup spins up PostgreSQL locally, mirroring production.
+2. **Schema Definition**: Tables and relationships are defined in `db/schema/*.ts` files.
+3. **Migrations**: `drizzle-kit` generates and applies SQL migration scripts, ensuring consistent changes across environments.
+4. **Access Layer**: Server Actions and API routes import Drizzle queries, providing type-safe data operations.
 
-## 2. Database Management
+Best Practices:
+- Keep credentials and connection strings in environment variables.
+- Use migrations to track schema changes.
+- Seed initial data (e.g., an admin user) via migration or script.
 
-- **Database Choice**
-  - We recommend **PostgreSQL** for structured data and reliable transactions.  
-  - In-memory caching can be added later with **Redis** for session tokens or frequently read data.
+## Database Schema
+Below is a human-readable overview of the core tables, followed by SQL definitions for PostgreSQL.
 
-- **Data Storage and Access**
-  - Use an ORM like **Prisma** or **TypeORM** to map JavaScript/TypeScript objects to database tables.
-  - Connection pooling ensures efficient use of database connections under load.
-  - Migrations track schema changes over time, keeping development, staging, and production in sync.
+### Tables Overview (Human-Readable)
 
-- **Data Practices**
-  - Passwords are never stored in plain text—they are salted and hashed with **bcrypt** before saving.
-  - All outgoing data is typed and validated to prevent malformed records.
+1. **users**
+   - **id**: Unique identifier (UUID)
+   - **email**: User’s email address
+   - **passwordHash**: Hashed password
+   - **role**: ‘admin’ or ‘user’
+   - **createdAt**, **updatedAt**: Timestamps
 
-## 3. Database Schema
+2. **blogs**
+   - **id**: Unique identifier (UUID)
+   - **title**: Post title
+   - **slug**: URL-friendly unique string
+   - **markdownContent**: Raw markdown text
+   - **excerpt**: Short summary
+   - **coverImage**: URL to cover image
+   - **status**: ‘draft’ or ‘published’
+   - **authorId**: Foreign key linking to `users.id`
+   - **createdAt**, **updatedAt**, **publishedAt**: Timestamps
 
-### Human-Readable Format
+### PostgreSQL Schema (SQL)
 
-- **Users**
-  - **id**: Unique identifier  
-  - **email**: User’s email address (unique)  
-  - **password_hash**: Securely hashed password  
-  - **created_at**: Account creation timestamp
-
-- **Sessions**
-  - **id**: Unique session record  
-  - **user_id**: Links to a user  
-  - **token**: Random string for authentication  
-  - **expires_at**: When the token stops working  
-  - **created_at**: When the session was created
-
-- **DashboardItems** *(optional for dynamic data)*
-  - **id**: Unique record  
-  - **title**: Item title  
-  - **content**: Item details  
-  - **created_at**: When the item was added
-
-### SQL Schema (PostgreSQL)
 ```sql
 -- Users table
 CREATE TABLE users (
-  id SERIAL PRIMARY KEY,
-  email VARCHAR(255) UNIQUE NOT NULL,
-  password_hash VARCHAR(255) NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email VARCHAR(255) NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role VARCHAR(20) NOT NULL DEFAULT 'user',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- Sessions table
-CREATE TABLE sessions (
-  id SERIAL PRIMARY KEY,
-  user_id INT REFERENCES users(id) ON DELETE CASCADE,
-  token VARCHAR(255) UNIQUE NOT NULL,
-  expires_at TIMESTAMPTZ NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+-- Blogs table
+CREATE TABLE blogs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title VARCHAR(255) NOT NULL,
+  slug VARCHAR(255) NOT NULL UNIQUE,
+  markdown_content TEXT NOT NULL,
+  excerpt TEXT,
+  cover_image TEXT,
+  status VARCHAR(20) NOT NULL DEFAULT 'draft',
+  author_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  published_at TIMESTAMP WITH TIME ZONE
 );
+```
 
--- Dashboard items table
-CREATE TABLE dashboard_items (
-  id SERIAL PRIMARY KEY,
-  title TEXT NOT NULL,
-  content TEXT,
-  created_at TIMESTAMPTZ DEFAULT now()
-);
-```  
+## API Design and Endpoints
+The backend exposes REST-style endpoints via Next.js API Routes, supplemented by Server Actions for co-located mutations.
 
-## 4. API Design and Endpoints
+### Authentication Endpoints
+- `POST /api/auth/sign-up`  : Register a new admin (controlled by `ALLOW_ADMIN_SIGNUP` env var).
+- `POST /api/auth/sign-in`  : Authenticate user, return session cookie.
+- `POST /api/auth/sign-out` : Invalidate session.
 
-- **Approach**: We follow a **RESTful** style, grouping related endpoints under `/api` directories.
+### Blog Management Endpoints
+(All protected; require admin session.)
+- `GET /api/blogs`          : List all blog posts (drafts and published).
+- `GET /api/blogs/[slug]`   : Fetch a single post by slug.
+- `POST /api/blogs`         : Create a new post (expects title, content, metadata).
+- `PUT /api/blogs/[id]`     : Update an existing post.
+- `DELETE /api/blogs/[id]`  : Remove a post.
 
-- **Key Endpoints**
-  - `POST /api/auth/register`  
-    • Accepts `{ email, password }`  
-    • Creates a new user and issues a session token  
-  - `POST /api/auth/login`  
-    • Accepts `{ email, password }`  
-    • Verifies credentials and returns a session token  
-  - `POST /api/auth/logout`  
-    • Invalidates the session token on the server  
-  - `GET /api/dashboard/data`  
-    • Requires a valid session  
-    • Returns user-specific data or dashboard items  
+### Public Blog Endpoints
+- `GET /api/public/blogs`        : List published posts for the public site.
+- `GET /api/public/blogs/[slug]` : Fetch a published post by slug.
 
-- **Communication**
-  - Frontend sends JSON requests; backend replies with JSON and appropriate HTTP status codes.  
-  - Protected routes check for a valid session token (in cookies or Authorization header).
+### File Upload Endpoint (Optional)
+- `POST /api/uploads/image` : Receive image file, store in cloud (e.g., AWS S3/Cloudinary), return URL.
 
-## 5. Hosting Solutions
+## Hosting Solutions
+This section covers where and how the backend runs in production and development.
 
-- **Cloud Provider**:  
-  - **Vercel** (recommended) offers seamless Next.js deployments, auto-scaling, and built-in CDN.  
-  - Alternatively, **Netlify** or any Node.js-capable host will work.
+### Local Development
+- **Docker & Docker Compose**: Launches PostgreSQL locally, ensuring parity with production.
 
-- **Benefits**
-  - **Reliability**: Global servers and failover across regions.  
-  - **Scalability**: Auto-scale serverless functions based on traffic.  
-  - **Cost-Effectiveness**: Pay-per-use model means low cost for small projects.
+### Production
+- **Vercel**: Hosts Next.js application (serverless functions), provides global CDN, continuous deployment from Git.
+- **Managed PostgreSQL**: Services like AWS RDS, Supabase, or Heroku Postgres for a reliable, backed-up database.
 
-## 6. Infrastructure Components
+**Benefits**:
+- **Reliability**: Vercel’s SLA and built-in health checks.
+- **Scalability**: Serverless auto-scales API routes; managed DB scales vertically/horizontally.
+- **Cost-Effectiveness**: Pay-as-you-go model; free tiers available for low-traffic sites.
 
-- **Load Balancer**
-  - Provided by the hosting platform—distributes API requests across function instances.
+## Infrastructure Components
+An overview of supporting pieces that work together to boost performance and resilience.
 
-- **CDN (Content Delivery Network)**
-  - Vercel’s global edge network caches static assets (CSS, JS, images) for faster page loads.
+- **CDN & Edge Network**: Vercel’s global edge caches static assets and API responses.
+- **Load Balancing**: Handled automatically by Vercel for serverless functions.
+- **Caching**:
+  - **ISR (Incremental Static Regeneration)** for public pages.
+  - **HTTP Caching Headers** on API responses where appropriate.
+- **CI/CD**: Automatic builds and deployments on push to Git branches via Vercel integration.
+- **Local Dev Proxy**: Next.js dev server proxies API requests to the local database.
 
-- **Caching**
-  - **Redis** (optional) for session storage or caching dashboard queries to reduce database load.
+## Security Measures
+Details on how user data stays protected and the system meets compliance needs.
 
-- **Object Storage**
-  - For file uploads or backups, integrate with AWS S3 or similar services.
+- **Authentication & Authorization**:
+  - Better Auth enforces session-based authentication.
+  - Role checks (`admin` vs. `user`) guard dashboard routes and CRUD operations.
+  - Environment variable (`ALLOW_ADMIN_SIGNUP`) locks down new registrations.
+- **Encryption**:
+  - TLS (HTTPS) for all network traffic.
+  - Database encryption at rest in managed Postgres service.
+- **Data Validation & Sanitization**:
+  - Input schemas on Server Actions and API routes.
+  - Markdown rendering libraries (e.g., `react-markdown`) sanitize HTML output.
+- **Secrets Management**:
+  - All keys and connection strings stored in environment variables, not in code.
+- **CORS & CSRF**:
+  - Same-site cookies and CORS policies configured by Next.js defaults.
 
-- **Message Queue**
-  - In future, use **RabbitMQ** or **Kafka** for background tasks (e.g., email notifications).
+## Monitoring and Maintenance
+Approaches to keep the backend healthy, performant, and up-to-date.
 
-## 7. Security Measures
+- **Logging**:
+  - Vercel function logs for runtime errors.
+  - Console logs in Next.js for custom events.
+- **Performance Monitoring**:
+  - Vercel Analytics for response times and traffic patterns.
+  - Optional integration with Sentry or Datadog for error tracking and alerts.
+- **Database Health**:
+  - Managed Postgres dashboard provides query performance insights.
+  - Scheduled backups and automated failover.
+- **Maintenance Strategy**:
+  - Routine dependency updates via automated tools (e.g., Dependabot).
+  - Regular review of Drizzle migrations and schema drift.
+  - Periodic security audits and penetration testing.
 
-- **Authentication & Authorization**
-  - Passwords hashed with **bcrypt** and salted.  
-  - Session tokens stored in secure, HttpOnly cookies or Authorization headers.  
-  - Protected endpoints verify tokens before proceeding.
+## Conclusion and Overall Backend Summary
+This backend structure combines Next.js, TypeScript, and Drizzle ORM on PostgreSQL to deliver a secure, scalable, and maintainable CMS for a robotic-themed marketing site. Key highlights:
 
-- **Data Encryption**
-  - **HTTPS/TLS** encrypts data in transit.  
-  - Database connections use SSL to encrypt data between the app and the database.
+- **Unified Codebase**: Frontend and backend live together in Next.js, simplifying development and deployment.
+- **Type Safety & Migrations**: Drizzle ORM enforces consistent database schemas and smooth upgrades.
+- **Flexible Authentication**: Better Auth plus environment-controlled admin sign-up ensure only authorized users manage content.
+- **Global Scale & Speed**: Vercel’s serverless functions and CDN deliver fast responses worldwide.
 
-- **Input Validation**
-  - Every incoming request is validated (e.g., valid email format, password length) to prevent SQL injection or other attacks.
-
-- **Web Security Best Practices**
-  - Enable **CORS** policies to limit allowed origins.  
-  - Use **CSRF tokens** or same-site cookies to prevent cross-site requests.  
-  - Set secure headers with **Helmet** or a similar middleware.
-
-## 8. Monitoring and Maintenance
-
-- **Performance Monitoring**
-  - Integrate **Sentry** or **LogRocket** for real-time crash reporting and performance tracing.  
-  - Use Vercel’s built-in analytics to track request latencies and error rates.
-
-- **Logging**
-  - Structured logs (JSON) for all API requests and errors, shipped to a log management service like **Datadog** or **Logflare**.
-
-- **Health Checks**
-  - Define a `/health` endpoint that returns a 200 status if the service is up and the database is reachable.
-
-- **Maintenance Strategies**
-  - Automated migrations run on deploy to keep the database schema up to date.  
-  - Scheduled dependency audits and security scans (e.g., `npm audit`).
-  - Regular backups of the database (daily or weekly depending on usage).
-
-## 9. Conclusion and Overall Backend Summary
-
-The backend for **codeguide-starter** is built on Next.js API Routes and Node.js, paired with PostgreSQL for data and optional Redis for caching. It follows a clear layered architecture that keeps code easy to maintain and extend. With RESTful endpoints for authentication and data, secure practices like password hashing and HTTPS, and hosting on Vercel for scalability and global performance, this setup meets the project’s goals for a fast, secure, and developer-friendly foundation. Future enhancements—such as background job queues, advanced monitoring, or richer data models—can be added without disrupting the core structure.
+With this setup, you have a solid foundation for building a feature-rich, performance-oriented blog and landing page, confidently backed by industry-standard tools and best practices.

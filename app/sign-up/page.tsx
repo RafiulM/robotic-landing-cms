@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -13,7 +13,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { signUp } from "@/lib/auth-client";
-import { Loader2, Eye, EyeOff } from "lucide-react";
+import { Loader2, Eye, EyeOff, Shield, AlertCircle } from "lucide-react";
 
 const signUpSchema = z.object({
     name: z.string().min(2, "Name must be at least 2 characters"),
@@ -35,7 +35,23 @@ export default function SignUpPage() {
     const [error, setError] = useState("");
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    const [allowAdminSignup, setAllowAdminSignup] = useState(true);
     const router = useRouter();
+
+    useEffect(() => {
+        // Check if admin signup is allowed
+        const checkAdminSignup = () => {
+            // In production, this should be an environment variable
+            // For now, we'll check if we're in development or if the env var is explicitly set
+            const isDevelopment = process.env.NODE_ENV === 'development';
+            const envAllowsSignup = process.env.ALLOW_ADMIN_SIGNUP === 'true';
+
+            // Allow signup in development or if explicitly enabled
+            setAllowAdminSignup(isDevelopment || envAllowsSignup);
+        };
+
+        checkAdminSignup();
+    }, []);
 
     const form = useForm<SignUpForm>({
         resolver: zodResolver(signUpSchema),
@@ -72,13 +88,53 @@ export default function SignUpPage() {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-background px-4 py-8">
-            <Card className="w-full max-w-md">
-                <CardHeader className="text-center">
-                    <CardTitle className="text-2xl font-bold">Create Account</CardTitle>
-                    <CardDescription>
-                        Enter your details to create a new account
-                    </CardDescription>
-                </CardHeader>
+            {!allowAdminSignup ? (
+                <Card className="w-full max-w-md">
+                    <CardHeader className="text-center">
+                        <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <Shield className="w-8 h-8 text-orange-600" />
+                        </div>
+                        <CardTitle className="text-2xl font-bold">Admin Registration Closed</CardTitle>
+                        <CardDescription>
+                            New admin registrations are currently disabled
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="text-center space-y-4">
+                        <Alert>
+                            <AlertCircle className="h-4 w-4" />
+                            <AlertDescription>
+                                Admin account creation has been temporarily disabled to maintain system security.
+                            </AlertDescription>
+                        </Alert>
+                        <div className="text-sm text-muted-foreground">
+                            <p>If you need an admin account, please contact the system administrator.</p>
+                        </div>
+                        <Link href="/">
+                            <Button className="w-full">
+                                Return to Homepage
+                            </Button>
+                        </Link>
+                    </CardContent>
+                </Card>
+            ) : (
+                <Card className="w-full max-w-md">
+                    <CardHeader className="text-center">
+                        <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <Shield className="w-8 h-8 text-primary" />
+                        </div>
+                        <CardTitle className="text-2xl font-bold">Create Admin Account</CardTitle>
+                        <CardDescription>
+                            Enter your details to create a new admin account
+                        </CardDescription>
+                        {process.env.NODE_ENV === 'production' && (
+                            <Alert>
+                                <AlertCircle className="h-4 w-4" />
+                                <AlertDescription>
+                                    Admin registration is currently enabled. This may be disabled in production.
+                                </AlertDescription>
+                            </Alert>
+                        )}
+                    </CardHeader>
                 <CardContent>
                     <Form {...form}>
                         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -212,13 +268,14 @@ export default function SignUpPage() {
                 </CardContent>
                 <CardFooter className="text-center">
                     <p className="text-sm text-muted-foreground">
-                        Already have an account?{" "}
+                        Already have an admin account?{" "}
                         <Link href="/sign-in" className="font-medium text-primary hover:underline">
                             Sign in
                         </Link>
                     </p>
                 </CardFooter>
             </Card>
+            )}
         </div>
     );
 }

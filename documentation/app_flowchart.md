@@ -1,14 +1,15 @@
 flowchart TD
-  Start[Landing Page]
-  SignUpPage[Sign Up Page]
-  SignInPage[Sign In Page]
-  AuthAPI[Authentication API Endpoint]
-  DashboardPage[Dashboard Page]
-  Start -->|Select Sign Up| SignUpPage
-  Start -->|Select Sign In| SignInPage
-  SignUpPage -->|Submit Credentials| AuthAPI
-  SignInPage -->|Submit Credentials| AuthAPI
-  AuthAPI -->|Success| DashboardPage
-  AuthAPI -->|Error| SignUpPage
-  AuthAPI -->|Error| SignInPage
-  DashboardPage -->|Click Logout| Start
+  Landing[Landing Page] --> BlogList[Public Blog List]
+  BlogList --> BlogDetail[Public Blog Detail]
+  Landing --> SignIn[Sign In]
+  SignIn --> Auth{Authenticated}
+  Auth -->|Yes| Dashboard[Admin Dashboard]
+  Auth -->|No| SignIn
+  Dashboard --> ManageList[Manage Blog List]
+  ManageList --> CreateNew[Create New Post]
+  ManageList --> EditExisting[Edit Existing Post]
+  CreateNew --> Editor[Markdown Editor]
+  EditExisting --> Editor
+  Editor --> SaveAction[Save Post]
+  SaveAction --> ManageList
+  Dashboard --> SignOut[Sign Out]
